@@ -151,12 +151,10 @@ export async function streamChat(request: StreamChatRequest, handlers: StreamCha
     }
   };
   try {
-    // Send both naming styles so the command stays compatible with serde defaults.
+    // `ChatRequest` uses camelCase fields; snake_case aliases are accepted too.
     const requestPayload = {
       requestId: request.requestId,
-      request_id: request.requestId,
       sessionId: request.sessionId,
-      session_id: request.sessionId,
       model: request.model,
       messages: request.messages
     };
@@ -171,7 +169,7 @@ export async function streamChat(request: StreamChatRequest, handlers: StreamCha
 export async function cancelChat(requestId: string): Promise<void> {
   requireTauri();
   try {
-    await invoke("cancel_chat", { requestId, request_id: requestId });
+    await invoke("cancel_chat", { requestId });
   } catch (error) {
     throw toApiError(error);
   }

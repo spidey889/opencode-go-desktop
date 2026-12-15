@@ -2,6 +2,7 @@
 //!
 //! This module is pure: it performs no I/O and is fully covered by unit tests.
 
+use serde::de::Error as DeError;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -19,16 +20,55 @@ const MAX_MESSAGES: usize = 400;
 const MAX_TOTAL_CONTENT_BYTES: usize = 4 * 1024 * 1024;
 
 /// Chat request sent from the frontend. Field names are camelCase; snake_case
-/// aliases are accepted for compatibility.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+/// aliases are accepted for compatibility, including when both naming styles
+/// are present with the same value.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatRequest {
-    #[serde(alias = "request_id")]
     pub request_id: String,
-    #[serde(alias = "session_id")]
     pub session_id: String,
     pub model: String,
     pub messages: Vec<ChatMessage>,
+}
+
+impl<'de> Deserialize<'de> for ChatRequest {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let value = Value::deserialize(deserializer)?;
+        let object = value
+            .as_object()
+            .ok_or_else(|| D::Error::custom("expected a chat request object"))?;
+
+        let pick = |camel: &'static str, snake: &'static str| -> Result<String, D::Error> {
+            match (object.get(camel), object.get(snake)) {
+                (Some(a), Some(b)) if a != b => Err(D::Error::custom(format!(
+                    "conflicting values for `{camel}` and `{snake}`"
+                ))),
+                (Some(a), _) => serde_json::from_value(a.clone()).map_err(D::Error::custom),
+                (None, Some(b)) => serde_json::from_value(b.clone()).map_err(D::Error::custom),
+                (None, None) => Err(D::Error::missing_field(camel)),
+            }
+        };
+        let request_id = pick("requestId", "request_id")?;
+        let session_id = pick("sessionId", "session_id")?;
+        let model = object
+            .get("model")
+            .ok_or_else(|| D::Error::missing_field("model"))
+            .and_then(|v| serde_json::from_value(v.clone()).map_err(D::Error::custom))?;
+        let messages = object
+            .get("messages")
+            .ok_or_else(|| D::Error::missing_field("messages"))
+            .and_then(|v| serde_json::from_value(v.clone()).map_err(D::Error::custom))?;
+
+        Ok(ChatRequest {
+            request_id,
+            session_id,
+            model,
+            messages,
+        })
+    }
 }
 
 /// A plain text chat turn. Only `user` and `assistant` roles are accepted; the
@@ -846,6 +886,19 @@ mod tests {
         .unwrap();
         assert_eq!(snake.request_id, "req-2");
         assert_eq!(snake.session_id, "ses_0123456789abcdef0123456789abcdef");
+
+        // The frontend currently sends both naming styles in one object.
+        let both: ChatRequest = serde_json::from_str(
+            r#"{"requestId":"req-3","request_id":"req-3","sessionId":"ses_0123456789abcdef0123456789abcdef","session_id":"ses_0123456789abcdef0123456789abcdef","model":"kimi-k3","messages":[{"role":"user","content":"hi"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(both.request_id, "req-3");
+        assert_eq!(both.session_id, "ses_0123456789abcdef0123456789abcdef");
+
+        let conflicting = serde_json::from_str::<ChatRequest>(
+            r#"{"requestId":"req-3","request_id":"req-4","sessionId":"ses_0123456789abcdef0123456789abcdef","model":"kimi-k3","messages":[{"role":"user","content":"hi"}]}"#,
+        );
+        assert!(conflicting.is_err());
     }
 
     #[test]
