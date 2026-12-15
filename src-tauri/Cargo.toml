@@ -1,0 +1,37 @@
+[package]
+name = "opencode-go-desktop"
+version = "0.1.0"
+description = "Desktop chat client for OpenCode Go"
+authors = ["OpenCode Go Desktop contributors"]
+edition = "2021"
+rust-version = "1.92"
+license = "MIT"
+
+[lib]
+name = "opencode_go_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# rustls + bundled webpki roots keeps Windows and Linux builds free of OpenSSL.
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls-webpki-roots"] }
+tokio = { version = "1", features = ["time", "macros"] }
+tokio-util = "0.7"
+futures-util = "0.3"
+# keyring 4's `v1` feature selects the native credential store per target:
+# Windows Credential Manager, macOS Keychain, Secret Service (zbus) on Linux.
+keyring = { version = "4", default-features = false, features = ["v1"] }
+httpdate = "1"
+open = "5"
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
