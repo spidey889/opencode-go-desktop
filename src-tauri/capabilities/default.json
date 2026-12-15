@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default capability for the OpenCode Go Desktop main window. Application commands are registered in Rust; no filesystem, shell, HTTP or plugin permissions are granted to the webview.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
