@@ -50,7 +50,19 @@ export async function clearApiKey(): Promise<void> {
   await invoke("clear_api_key");
 }
 
+export function isSafeExternalUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return (parsed.protocol === "https:" || parsed.protocol === "http:") && !parsed.username && !parsed.password;
+  } catch {
+    return false;
+  }
+}
+
 export async function openExternal(url: string): Promise<void> {
+  if (!isSafeExternalUrl(url)) {
+    throw new Error("Only http and https links can be opened.");
+  }
   if (!isTauriRuntime()) {
     window.open(url, "_blank", "noopener,noreferrer");
     return;
@@ -139,13 +151,16 @@ export async function streamChat(request: StreamChatRequest, handlers: StreamCha
   requireTauri();
   const channel = new Channel<unknown>();
   let streamError: string | null = null;
+  let sawDone = false;
   channel.onmessage = (message) => {
     const event = normalizeStreamEvent(message);
     if (!event) return;
     if (event.kind === "delta") handlers.onDelta?.(event.content);
     else if (event.kind === "reasoning") handlers.onReasoning?.(event.content);
-    else if (event.kind === "done") handlers.onDone?.();
-    else if (event.kind === "error") {
+    else if (event.kind === "done") {
+      sawDone = true;
+      handlers.onDone?.();
+    } else if (event.kind === "error") {
       streamError = event.message;
       handlers.onError?.(event.message);
     }
@@ -160,7 +175,7 @@ export async function streamChat(request: StreamChatRequest, handlers: StreamCha
     };
     await invoke("stream_chat", { request: requestPayload, onEvent: channel });
     if (streamError) throw { kind: "provider", status: null, message: streamError } satisfies ApiErrorShape;
-    handlers.onDone?.();
+    if (!sawDone) handlers.onDone?.();
   } catch (error) {
     throw toApiError(error);
   }

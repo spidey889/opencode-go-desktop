@@ -10,18 +10,19 @@ It is a regular API client for the documented Go inference endpoint — it does 
 - **Markdown responses** (GFM tables, task lists, code blocks) with no raw HTML
 - **Model picker** populated from `GET https://opencode.ai/inference/go/v1/models`, with a built-in fallback list
 - **Usage meters** (5-hour rolling, weekly, monthly) from `GET https://opencode.ai/inference/go/v1/usage`
-- **OS keychain storage** for the API key via the Rust `keyring` crate — the key never reaches the webview after saving
+- **OS keychain storage** for the API key via the Rust `keyring` crate — the key is never returned to the webview; only the Rust backend reads it for requests
 - **Stable per-conversation session IDs** (`ses_` + 32 hex chars) sent as `x-opencode-session` on every chat request
 - **Stop generation** with immediate cancellation in the Rust backend, keeping partial output
 - **Local conversations** persisted in `localStorage` with defensive migration/sanitization
+- **System-browser links** for the console, docs and Markdown links, opened through a Rust command that only accepts `https://opencode.ai` URLs
 - **Friendly errors** for `401` invalid key, `403` missing Go subscription, `429` usage limit (with `Retry-After`), `5xx`, timeouts and network failures
 - **Dark, responsive UI** with model selector, conversation list, retry, copy, keyboard shortcuts and accessible dialogs
 
 ## Requirements
 
 - [OpenCode Go](https://opencode.ai/console/go) subscription (Go, Go Plus or Go Teams) and a workspace API key (`oc_sk_...`)
-- [Node.js](https://nodejs.org/) 20+ and npm
-- [Rust](https://www.rust-lang.org/tools/install) stable
+- [Node.js](https://nodejs.org/) 22.12+ or 20.19+ (Vite 8 requirement) and npm
+- [Rust](https://www.rust-lang.org/tools/install) 1.92+ (stable; see `src-tauri/Cargo.toml`)
 - [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS (WebView2 on Windows, WebKitGTK on Linux, Xcode CLT on macOS)
 
 > **OpenCode Go is required.** Free-tier chat models on OpenCode are restricted to the official OpenCode clients and are not used by this app. A key without an active Go subscription will receive a clear `403` message from the API and in the UI.
@@ -56,7 +57,7 @@ cargo test --manifest-path src-tauri/Cargo.toml  # Rust unit tests
 cargo check --manifest-path src-tauri/Cargo.toml # Rust type/build check
 ```
 
-CI runs the frontend job on Ubuntu and the Rust job on Windows; both require no API key.
+CI runs the frontend job on Ubuntu (Node 22) and the Rust job on Windows (stable Rust); both require no API key.
 
 ## How it works
 
@@ -73,14 +74,15 @@ CI runs the frontend job on Ubuntu and the Rust job on Windows; both require no 
 - **Stable sessions.** Each conversation gets a `ses_<32 hex>` session ID (generated with `crypto.getRandomValues`) that is validated in Rust and sent as `x-opencode-session` on every chat turn.
 - **Key handling.** `save_api_key` validates the `oc_sk_` prefix, trims the value and writes it to the OS keychain (`keyring`). Chat, models and usage commands load the key inside Rust; it is never returned to JavaScript, placed in `localStorage`, or logged. Error messages are designed not to echo credentials.
 - **Streaming.** The Rust backend uses a streaming HTTP client with connect/request timeouts, parses SSE incrementally across arbitrary chunk boundaries (including CRLF, comments and multi-line `data:` fields), emits `delta` / `reasoning` / `done` / `error` events over a Tauri `Channel`, and stops promptly on `[DONE]`, end of stream or cancellation.
-- **Cancellation.** Active requests are registered by `request_id`; `cancel_chat` flips a cancellation flag and aborts the stream.
-- **CSP.** The Tauri webview only loads bundled assets and is not allowed to execute remote scripts.
+- **Cancellation.** Active requests are registered by `request_id`; `cancel_chat` cancels the token and stops the stream promptly, keeping any partial output already received.
+- **External links.** `open_external_url` accepts only `https://opencode.ai` (and subdomains) without embedded credentials and opens the URL in the OS default browser. The webview never navigates to remote pages.
+- **CSP.** The Tauri webview only loads bundled assets and can only connect to Tauri IPC; remote scripts are not executed.
 
 ## Project structure
 
 ```
 src/                  React + TypeScript frontend
-  components/         ChatPane, Composer, Sidebar, SettingsModal, Markdown, Icons
+  components/         ChatPane, Composer, ExternalLink, Sidebar, SettingsModal, Markdown, Icons
   lib/                API wrapper, storage, models, formatting, session IDs, types
   lib/frontend.test.ts
 src-tauri/            Rust backend (Tauri 2)
@@ -92,7 +94,7 @@ src-tauri/            Rust backend (Tauri 2)
 
 ## Limitations
 
-- **Live end-to-end verification requires an OpenCode Go subscription.** The automated tests use mocked transport/unit tests for SSE parsing, request validation, error mapping and storage; they do not call the real Go API.
+- **Live end-to-end verification requires an active OpenCode Go subscription.** The automated tests use fixtures and unit tests for SSE parsing, request validation, error mapping and storage; they do not call the real Go API. The development account used for this build had no active Go subscription (the API returns `403`), so live chat was not exercised end-to-end.
 - Model IDs in the built-in fallback list are best-effort; the live list from `/v1/models` replaces them whenever it is available.
 - Usage meter labels follow the Go API's `rolling`, `weekly` and `monthly` buckets; exact bucket names may evolve.
 - Conversations are stored unencrypted in the webview's local storage on your machine; the API key is not part of that store.

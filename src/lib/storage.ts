@@ -87,7 +87,16 @@ export function sanitizeState(value: unknown): StoredState {
   return { version: 1, conversations, activeId, selectedModel };
 }
 
-export function loadState(storage: Pick<Storage, "getItem"> | undefined = globalThis.localStorage): StoredState {
+function defaultStorage(): Storage | undefined {
+  try {
+    return globalThis.localStorage;
+  } catch {
+    // Accessing localStorage can throw when storage is blocked or unavailable.
+    return undefined;
+  }
+}
+
+export function loadState(storage: Pick<Storage, "getItem"> | undefined = defaultStorage()): StoredState {
   try {
     if (!storage) return createEmptyState();
     const serialized = storage.getItem(STORAGE_KEY);
@@ -98,7 +107,7 @@ export function loadState(storage: Pick<Storage, "getItem"> | undefined = global
   }
 }
 
-export function saveState(state: StoredState, storage: Pick<Storage, "setItem"> | undefined = globalThis.localStorage): void {
+export function saveState(state: StoredState, storage: Pick<Storage, "setItem"> | undefined = defaultStorage()): void {
   try {
     storage?.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch {

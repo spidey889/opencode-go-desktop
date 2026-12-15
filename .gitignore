@@ -2,6 +2,10 @@ node_modules/
 dist/
 .vite/
 *.local
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
 .DS_Store
 Thumbs.db
 src-tauri/target/

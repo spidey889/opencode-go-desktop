@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeStreamEvent, toApiError } from "./api";
+import { isSafeExternalUrl, normalizeStreamEvent, toApiError } from "./api";
 import { formatError, formatRelativeTime, formatResetTime, normalizeUsage } from "./format";
 import { DEFAULT_MODEL, FALLBACK_GO_MODELS, formatModelLabel, mergeModelOptions } from "./models";
 import { createSessionId, isValidSessionId } from "./session";
@@ -185,5 +185,23 @@ describe("formatting", () => {
     expect(normalizeStreamEvent({ type: "error", message: "bad" })).toEqual({ kind: "error", message: "bad" });
     expect(normalizeStreamEvent({ type: "unknown" })).toBeNull();
     expect(normalizeStreamEvent(null)).toBeNull();
+  });
+});
+
+describe("external links", () => {
+  it("accepts only http(s) URLs without embedded credentials", () => {
+    expect(isSafeExternalUrl("https://opencode.ai/console/go")).toBe(true);
+    expect(isSafeExternalUrl("https://console.opencode.ai/go")).toBe(true);
+    expect(isSafeExternalUrl("http://localhost:1420/docs")).toBe(true);
+    for (const bad of [
+      "javascript:alert(1)",
+      "file:///C:/Windows/System32/calc.exe",
+      "mailto:support@opencode.ai",
+      "https://user:pass@opencode.ai/console",
+      "not a url",
+      ""
+    ]) {
+      expect(isSafeExternalUrl(bad)).toBe(false);
+    }
   });
 });

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { ExternalLink } from "./ExternalLink";
+import { formatError } from "../lib/format";
 import { CloseIcon, KeyIcon } from "./Icons";
 
 interface SettingsModalProps {
@@ -41,7 +42,8 @@ export function SettingsModal({ keySaved, onClose, onSave, onClear }: SettingsMo
       setApiKey("");
       onClose();
     } catch (caught) {
-      setError(caught && typeof caught === "object" && "message" in caught ? String((caught as { message: unknown }).message) : "Could not save the API key.");
+      const message = formatError(caught);
+      setError(message === "Something went wrong." ? "Could not save the API key." : message);
     } finally {
       setSaving(false);
     }
@@ -54,7 +56,8 @@ export function SettingsModal({ keySaved, onClose, onSave, onClear }: SettingsMo
     try {
       await onClear();
     } catch (caught) {
-      setError(caught && typeof caught === "object" && "message" in caught ? String((caught as { message: unknown }).message) : "Could not remove the API key.");
+      const message = formatError(caught);
+      setError(message === "Something went wrong." ? "Could not remove the API key." : message);
     } finally {
       setClearing(false);
     }
