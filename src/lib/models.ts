@@ -3,7 +3,7 @@ import type { ModelInfo } from "./types";
 export const GO_ENDPOINT = "https://opencode.ai/inference/go/openai/v1/chat/completions";
 export const GO_MODELS_ENDPOINT = "https://opencode.ai/inference/go/v1/models";
 export const GO_USAGE_ENDPOINT = "https://opencode.ai/inference/go/v1/usage";
-export const DEFAULT_MODEL = "deepseek-v4.1-flash";
+export const DEFAULT_MODEL = "kimi-k3";
 
 export const FALLBACK_GO_MODELS: ModelInfo[] = [
   { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash" },

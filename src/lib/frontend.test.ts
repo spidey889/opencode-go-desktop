@@ -38,6 +38,7 @@ describe("models", () => {
     expect(result.usingFallback).toBe(true);
     expect(result.models[0]).toEqual({ id: "custom-model", name: "custom-model" });
     expect(result.models.some((model) => model.id === DEFAULT_MODEL)).toBe(true);
+    expect(DEFAULT_MODEL).toBe("kimi-k3");
   });
 
   it("dedupes fetched models and keeps the selected model", () => {
